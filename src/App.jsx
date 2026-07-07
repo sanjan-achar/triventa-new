@@ -97,7 +97,12 @@ function csvToBeans(csvText) {
           'sieve': 'sieve',
           'referstext': 'refersText',
           'description': 'description',
-          'availability': 'availability'
+          'availability': 'availability',
+          'available': 'availability',
+          'status': 'availability',
+          'stock': 'availability',
+          'tag': 'tag',
+          'tags': 'tag'
         };
         const mappedKey = keyMap[header] || header;
         bean[mappedKey] = val;
@@ -211,10 +216,11 @@ function App() {
   const [modalInitialQty, setModalInitialQty] = useState(0);
   const [offerEmail, setOfferEmail] = useState('');
 
-  // Filters State
-  const [searchTerm, setSearchTerm] = useState('');
-  const [selectedType, setSelectedType] = useState('All');
-  const [sortBy, setSortBy] = useState('score-desc');
+  // Three-panel catalogue state
+  const [catGroup, setCatGroup] = useState('All'); // selected type tag
+  const [selectedDetailBeanId, setSelectedDetailBeanId] = useState(null); // popped-out details modal variety ID
+  const [catSearchInput, setCatSearchInput] = useState('');
+  const [catSearchQuery, setCatSearchQuery] = useState('');
 
   // Timeline active step
   const [activeStep, setActiveStep] = useState(0);
@@ -368,26 +374,49 @@ function App() {
     setSelectedBeanIds([]);
   };
 
-  // Filter & Sort Logic
-  const filteredBeans = beans.filter(bean => {
-    const matchesSearch =
-      bean.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      bean.origin.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      bean.notes.some(note => note.toLowerCase().includes(searchTerm.toLowerCase())) ||
-      (bean.gradeCode && bean.gradeCode.toLowerCase().includes(searchTerm.toLowerCase()));
+  // Three-panel catalogue helpers
+  const TYPE_GROUPS = [
+    { key: 'All',               label: 'All',               desc: 'All available coffee grades' },
+    { key: 'Arabica',          label: 'Arabica',           desc: 'Washed & natural Arabica grades' },
+    { key: 'Robusta',          label: 'Robusta',           desc: 'Parchment & cherry Robusta grades' },
+    { key: 'Speciality Blends', label: 'Speciality Blends', desc: 'Curated multi-origin blends' },
+  ];
 
-    const matchesType =
-      selectedType === 'All' ||
-      (selectedType === 'Robusta' && (bean.name.toLowerCase().includes('robusta') || bean.process.toLowerCase().includes('robusta') || bean.type.toLowerCase().includes('robusta'))) ||
-      (selectedType === 'Arabica' && (bean.name.toLowerCase().includes('arabica') || bean.process.toLowerCase().includes('arabica') || bean.type.toLowerCase().includes('arabica'))) ||
-      (selectedType === 'Speciality Blends' && (bean.name.toLowerCase().includes('blend') || bean.process.toLowerCase().includes('blend') || bean.type.toLowerCase().includes('blend') || bean.type.toLowerCase().includes('speciality') || bean.type.toLowerCase().includes('specialty')));
+  function beanMatchesGroup(bean, group) {
+    if (group === 'All') return true;
 
-    return matchesSearch && matchesType;
-  }).sort((a, b) => {
-    if (sortBy === 'score-desc') return b.score - a.score;
-    if (sortBy === 'price-asc') return a.basePriceKg - b.basePriceKg;
-    if (sortBy === 'price-desc') return b.basePriceKg - a.basePriceKg;
-    return 0;
+    // 1. Explicit tag check (from the Tag/Tags column in spreadsheet)
+    if (bean.tag) {
+      const normalizedTag = bean.tag.trim().toLowerCase();
+      const normalizedGroup = group.toLowerCase();
+      if (normalizedTag === normalizedGroup) return true;
+      if (normalizedGroup === 'speciality blends' && (normalizedTag.includes('blend') || normalizedTag.includes('speciality') || normalizedTag.includes('specialty'))) {
+        return true;
+      }
+      return false; // Strict match if column is populated
+    }
+
+    // 2. Fallback heuristic matching for backward compatibility
+    const fields = [bean.name, bean.type, bean.process].map(f => (f || '').toLowerCase());
+    if (group === 'Arabica') return fields.some(f => f.includes('arabica'));
+    if (group === 'Robusta') return fields.some(f => f.includes('robusta'));
+    if (group === 'Speciality Blends') return fields.some(f => f.includes('blend') || f.includes('speciality') || f.includes('specialty'));
+    return true;
+  }
+
+  const filteredGroupBeans = beans.filter(bean => {
+    // 1. Tag group filter
+    if (!beanMatchesGroup(bean, catGroup)) return false;
+    
+    // 2. Global search query
+    if (catSearchQuery) {
+      const q = catSearchQuery.toLowerCase();
+      return (bean.name || '').toLowerCase().includes(q) ||
+             (bean.origin || '').toLowerCase().includes(q) ||
+             (bean.gradeCode || '').toLowerCase().includes(q) ||
+             (bean.description || '').toLowerCase().includes(q);
+    }
+    return true;
   });
 
   const timelineSteps = [
@@ -550,6 +579,9 @@ function App() {
                 <a href="#calculator" className="secondary-btn">
                   FOB Price Calculator
                 </a>
+                <a href="https://wa.me/919148025018" target="_blank" rel="noopener noreferrer" className="hero-whatsapp-btn">
+                  WhatsApp Trade Desk
+                </a>
               </div>
               <div className="hero-stats">
               </div>
@@ -607,131 +639,281 @@ function App() {
           <div className="showcase-container">
             <div className="section-header">
               <h2 className="section-title">Wholesale Green Coffee Catalog</h2>
-              <p className="section-subtitle">Browse raw green coffee grades sourced directly from local auctions.</p>
+              <p className="section-subtitle">Select a coffee type, then browse varieties and view full details.</p>
             </div>
 
-            {/* Filter Controls */}
-            <div className="filter-controls">
-              <div className="search-box">
-                <svg className="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <circle cx="11" cy="11" r="8"></circle>
-                  <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-                </svg>
-                <input
-                  type="text"
-                  className="search-input"
-                  placeholder="Search by variety, grade code, notes..."
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                />
-              </div>
-
-              <div className="filters-group">
-                <div className="filter-dropdown-wrapper">
-                  <span className="dropdown-label">Type:</span>
-                  <select
-                    className="filter-select"
-                    value={selectedType}
-                    onChange={(e) => setSelectedType(e.target.value)}
-                  >
-                    <option value="All">All Types</option>
-                    <option value="Robusta">Robusta</option>
-                    <option value="Arabica">Arabica</option>
-                    <option value="Speciality Blends">Speciality Blends</option>
-                  </select>
+            {/* Tab + Card Grid Catalogue */}
+            {isLoading ? (
+              <div className="ccat-loading">
+                <div className="ccat-tags-skeleton">
+                  {[1,2,3,4].map(i => <div key={i} className="ccat-tag-skeleton animate-pulse"></div>)}
                 </div>
-
-                <div className="filter-dropdown-wrapper">
-                  <span className="dropdown-label">Sort:</span>
-                  <select
-                    className="filter-select"
-                    value={sortBy}
-                    onChange={(e) => setSortBy(e.target.value)}
-                  >
-                    <option value="score-desc">Highest Rating</option>
-                    <option value="price-asc">Price: Low to High</option>
-                    <option value="price-desc">Price: High to Low</option>
-                  </select>
+                <div className="ccat-grid">
+                  {Array.from({length:6}).map((_,i) => <div key={i} className="ccat-card-skeleton animate-pulse"></div>)}
                 </div>
               </div>
-            </div>
+            ) : error ? (
+              <div className="catalog-error-panel">
+                <div className="error-icon-wrapper">⚠️</div>
+                <h3 className="error-title">Offer Sheet Unavailable</h3>
+                <p className="error-desc">{error}</p>
+                <p className="error-contact-prompt">Please reach out directly to our trade desk via WhatsApp or Email to request the latest pricing and sample availability:</p>
+                <div className="error-contact-buttons">
+                  <a href="https://wa.me/919148025018" target="_blank" rel="noopener noreferrer" className="error-btn whatsapp-link">
+                    <svg className="error-btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"></path></svg>
+                    Chat on WhatsApp
+                  </a>
+                  <a href="mailto:info@triventaexports.com" className="error-btn email-link">
+                    <svg className="error-btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path><polyline points="22,6 12,13 2,6"></polyline></svg>
+                    Email Trade Desk
+                  </a>
+                </div>
+              </div>
+            ) : (
+              <>
+                {/* Catalogue Header Row with Tags and Search */}
+                <div className="ccat-header-row">
+                  {/* Category Tags */}
+                  <div className="ccat-tags" role="group" aria-label="Filter varieties by type">
+                    {TYPE_GROUPS.map(group => {
+                      const count = beans.filter(b => beanMatchesGroup(b, group.key)).length;
+                      return (
+                        <button
+                          key={group.key}
+                          type="button"
+                          aria-pressed={catGroup === group.key}
+                          className={`ccat-tag ${catGroup === group.key ? 'active' : ''}`}
+                          onClick={() => {
+                            setCatGroup(group.key);
+                            setSelectedDetailBeanId(null);
+                          }}
+                        >
+                          {group.label}
+                          <span className="ccat-tag-count">{count}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
 
-            {/* Beans Grid */}
-            <div className="beans-grid">
-              {isLoading ? (
-                Array.from({ length: 3 }).map((_, i) => (
-                  <div key={i} className="bean-card skeleton">
-                    <div className="skeleton-header">
-                      <div className="skeleton-line short animate-pulse"></div>
-                      <div className="skeleton-line pill animate-pulse"></div>
-                    </div>
-                    <div className="skeleton-title animate-pulse"></div>
-                    <div className="skeleton-meta animate-pulse"></div>
-                    <div className="skeleton-paragraph animate-pulse"></div>
-                    <div className="skeleton-specs">
-                      {Array.from({ length: 5 }).map((_, idx) => (
-                        <div key={idx} className="skeleton-spec-item animate-pulse"></div>
-                      ))}
-                    </div>
-                    <div className="skeleton-button animate-pulse"></div>
-                  </div>
-                ))
-              ) : error ? (
-                <div className="catalog-error-panel">
-                  <div className="error-icon-wrapper">⚠️</div>
-                  <h3 className="error-title">Offer Sheet Unavailable</h3>
-                  <p className="error-desc">
-                    {error}
-                  </p>
-                  <p className="error-contact-prompt">
-                    Please reach out directly to our trade desk via WhatsApp or Email to request the latest pricing and sample availability:
-                  </p>
-                  <div className="error-contact-buttons">
-                    <a
-                      href="https://wa.me/919148025018"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="error-btn whatsapp-link"
-                    >
-                      <svg className="error-btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                        <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"></path>
-                      </svg>
-                      Chat on WhatsApp
-                    </a>
-                    <a
-                      href="mailto:info@triventaexports.com"
-                      className="error-btn email-link"
-                    >
-                      <svg className="error-btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                        <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path>
-                        <polyline points="22,6 12,13 2,6"></polyline>
-                      </svg>
-                      Email Trade Desk
-                    </a>
-                  </div>
-                </div>
-              ) : filteredBeans.length > 0 ? (
-                filteredBeans.map(bean => (
-                  <BeanCard
-                    key={bean.id}
-                    bean={bean}
-                    isSelected={selectedBeanIds.includes(bean.id)}
-                    onToggleSelect={handleToggleSelectBean}
-                  />
-                ))
-              ) : (
-                <div className="empty-state">
-                  <p>No coffee varieties match your selection. Try adjusting filters or search terms.</p>
-                  <button
-                    type="button"
-                    className="reset-filters-btn"
-                    onClick={() => { setSearchTerm(''); setSelectedType('All'); }}
+                  {/* General Search Form */}
+                  <form
+                    onSubmit={(e) => { e.preventDefault(); setCatSearchQuery(catSearchInput); }}
+                    className="ccat-search-form"
                   >
-                    Reset Filters
-                  </button>
+                    <div className="ccat-search-wrapper">
+                      <input
+                        type="text"
+                        className="ccat-search-input"
+                        placeholder="Search varieties..."
+                        value={catSearchInput}
+                        onChange={(e) => setCatSearchInput(e.target.value)}
+                      />
+                      {catSearchInput && (
+                        <button
+                          type="button"
+                          className="ccat-search-clear"
+                          onClick={() => { setCatSearchInput(''); setCatSearchQuery(''); }}
+                          aria-label="Clear search"
+                        >
+                          ✕
+                        </button>
+                      )}
+                    </div>
+                    <button type="submit" className="ccat-search-submit">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" width="14" height="14">
+                        <circle cx="11" cy="11" r="8"></circle>
+                        <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                      </svg>
+                      Search
+                    </button>
+                  </form>
                 </div>
-              )}
-            </div>
+
+                {/* Card Grid */}
+                {filteredGroupBeans.length > 0 ? (
+                  <div className="ccat-grid">
+                    {filteredGroupBeans.map(bean => {
+                      const isInCart = selectedBeanIds.includes(bean.id);
+                      return (
+                        <div
+                          key={bean.id}
+                          className={`ccat-card ${isInCart ? 'in-cart' : ''}`}
+                        >
+                          <div className="ccat-card-header">
+                            <div className="ccat-card-meta">
+                              <span className="ccat-card-origin">{bean.origin}</span>
+                              {bean.availability && (() => {
+                                const text = bean.availability.toLowerCase();
+                                let statusClass = 'available'; // Default green
+                                if (text.includes('demand')) {
+                                  statusClass = 'on-demand'; // Orange
+                                } else if (text.includes('limit')) {
+                                  statusClass = 'limited'; // Red
+                                }
+                                return (
+                                  <span className={`ccat-avail-badge ${statusClass}`}>
+                                    {bean.availability}
+                                  </span>
+                                );
+                              })()}
+                            </div>
+                            <h3 className="ccat-card-name">{bean.name}</h3>
+                            {bean.gradeCode && (
+                              <span className="ccat-card-grade">{bean.gradeCode}</span>
+                            )}
+                          </div>
+                          <div className="ccat-card-actions">
+                            <button
+                              type="button"
+                              className={`ccat-sample-btn ${isInCart ? 'selected' : ''}`}
+                              onClick={() => handleToggleSelectBean(bean.id)}
+                            >
+                              {isInCart ? (
+                                <><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" width="14" height="14"><polyline points="20 6 9 17 4 12"></polyline></svg> Added</>
+                              ) : 'Request Sample'}
+                            </button>
+                            <button
+                              type="button"
+                              className="ccat-details-btn"
+                              onClick={() => setSelectedDetailBeanId(bean.id)}
+                            >
+                              Details
+                              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="13" height="13">
+                                <polyline points="9 18 15 12 9 6"></polyline>
+                              </svg>
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className="empty-state">
+                    <p>No varieties found matching "{catSearchQuery}" in {catGroup}.</p>
+                    <button
+                      type="button"
+                      className="reset-filters-btn"
+                      onClick={() => { setCatSearchInput(''); setCatSearchQuery(''); }}
+                    >
+                      Reset Search
+                    </button>
+                  </div>
+                )}
+
+                {/* Pop-out Vertical Contrast Details Modal */}
+                {selectedDetailBeanId && (() => {
+                  const detailBean = beans.find(b => b.id === selectedDetailBeanId);
+                  if (!detailBean) return null;
+                  const isInCart = selectedBeanIds.includes(detailBean.id);
+                  return (
+                    <div className="ccat-modal-overlay" onClick={() => setSelectedDetailBeanId(null)}>
+                      <div className="ccat-modal-card" onClick={(e) => e.stopPropagation()}>
+                        <button
+                          type="button"
+                          className="ccat-modal-close"
+                          onClick={() => setSelectedDetailBeanId(null)}
+                          aria-label="Close details"
+                        >
+                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" width="18" height="18">
+                            <line x1="18" y1="6" x2="6" y2="18"></line>
+                            <line x1="6" y1="6" x2="18" y2="18"></line>
+                          </svg>
+                        </button>
+
+                        <div className="ccat-modal-content">
+                          {detailBean.availability && (() => {
+                            const text = detailBean.availability.toLowerCase();
+                            let statusClass = 'available'; // Default green
+                            if (text.includes('demand')) {
+                              statusClass = 'on-demand'; // Orange
+                            } else if (text.includes('limit')) {
+                              statusClass = 'limited'; // Red
+                            }
+                            return (
+                              <div className="ccat-modal-tag-row">
+                                <span className={`ccat-avail-badge ${statusClass}`}>
+                                  {detailBean.availability}
+                                </span>
+                              </div>
+                            );
+                          })()}
+
+                          <div className="ccat-modal-meta">
+                            <span className="ccat-modal-origin">{detailBean.origin}</span>
+                          </div>
+
+                          <h3 className="ccat-modal-name">{detailBean.name}</h3>
+                          
+                          {detailBean.gradeCode && (
+                            <div className="ccat-modal-grade-wrapper">
+                              <span className="ccat-modal-grade">{detailBean.gradeCode}</span>
+                            </div>
+                          )}
+
+                          <div className="ccat-modal-divider"></div>
+
+                          <div className="ccat-modal-section">
+                            <h4 className="ccat-modal-sec-title">Description</h4>
+                            <p className="ccat-modal-desc">
+                              {detailBean.refersText ? `${detailBean.refersText} ${detailBean.description}` : detailBean.description}
+                            </p>
+                          </div>
+
+                          <div className="ccat-modal-section">
+                            <h4 className="ccat-modal-sec-title">Specifications</h4>
+                            <div className="ccat-modal-specs">
+                              {detailBean.process && (
+                                <div className="ccat-modal-spec">
+                                  <span className="ccat-modal-spec-label">Process</span>
+                                  <span className="ccat-modal-spec-val">{detailBean.process}</span>
+                                </div>
+                              )}
+                              {detailBean.type && (
+                                <div className="ccat-modal-spec">
+                                  <span className="ccat-modal-spec-label">Type</span>
+                                  <span className="ccat-modal-spec-val">{detailBean.type}</span>
+                                </div>
+                              )}
+                              {detailBean.altitude && (
+                                <div className="ccat-modal-spec">
+                                  <span className="ccat-modal-spec-label">Altitude</span>
+                                  <span className="ccat-modal-spec-val">{detailBean.altitude}</span>
+                                </div>
+                              )}
+                              {detailBean.harvest && (
+                                <div className="ccat-modal-spec">
+                                  <span className="ccat-modal-spec-label">Harvest</span>
+                                  <span className="ccat-modal-spec-val">{detailBean.harvest}</span>
+                                </div>
+                              )}
+                              {detailBean.sieve && (
+                                <div className="ccat-modal-spec">
+                                  <span className="ccat-modal-spec-label">Sieve Size</span>
+                                  <span className="ccat-modal-spec-val">{detailBean.sieve}</span>
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="ccat-modal-actions">
+                          <button
+                            type="button"
+                            className={`ccat-modal-action-btn ${isInCart ? 'selected' : ''}`}
+                            onClick={() => handleToggleSelectBean(detailBean.id)}
+                          >
+                            {isInCart ? (
+                              <><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" width="15" height="15"><polyline points="20 6 9 17 4 12"></polyline></svg> Added to Sample Request</>
+                            ) : 'Request Sample'}
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })()}
+              </>
+            )}
+
           </div>
 
           {/* Selected Bean Floating Action Bar */}
@@ -891,99 +1073,20 @@ function App() {
           <div className="certifications-container">
             <div className="section-header text-center">
               <h2 className="section-title">Verified Export Certifications</h2>
-              <p className="section-subtitle">Triventa Exports operates under strict regulatory compliance and global trade certifications.</p>
+              <p className="section-subtitle">Triventa exports under strict global compliance with trusted certification partners.</p>
             </div>
-            <div className="certifications-grid">
-              <div className="cert-card animate-fade-in">
-                <div className="cert-header-row">
-                  <div className="cert-icon-wrapper">
-                    <svg className="cert-svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                      <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5" />
-                    </svg>
-                  </div>
-                  <div className="cert-title-group">
-                    <h3 className="cert-card-title">Coffee Board Sourced</h3>
-                    <span className="cert-badge">RCMC REGISTERED</span>
-                  </div>
-                </div>
-                <p className="cert-description">
-                  Registered exporter with the Coffee Board of India, guaranteeing compliant auction bidding, state grading, and authentic single-origin certificates.
-                </p>
-                <div className="cert-meta">
-                  <div><strong>RCMC Certificate:</strong> <span>3463</span></div>
-                </div>
+            <div className="certifications-strip">
+              <div className="cert-logo-item">
+                <img src="/Certify/Coffee%20Board.jpg" alt="Coffee Board of India logo" className="cert-logo" />
               </div>
-
-              <div className="cert-card animate-fade-in">
-                <div className="cert-header-row">
-                  <div className="cert-icon-wrapper">
-                    <svg className="cert-svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                      <circle cx="12" cy="12" r="10" />
-                      <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
-                      <path d="M2 12h20" />
-                    </svg>
-                  </div>
-                  <div className="cert-title-group">
-                    <h3 className="cert-card-title">DGFT Licensed Exporter</h3>
-                    <span className="cert-badge">IEC COMPLIANT</span>
-                  </div>
-                </div>
-                <p className="cert-description">
-                  Licensed under the Directorate General of Foreign Trade, enabling smooth customs clearance and ocean freight logistics at the Port of Mangalore.
-                </p>
-                <div className="cert-meta">
-                  <div><strong>IEC Number:</strong> <span>AAMCT6839P</span></div>
-                </div>
+              <div className="cert-logo-item">
+                <img src="/Certify/DGFT.png" alt="DGFT logo" className="cert-logo" />
               </div>
-
-              <div className="cert-card animate-fade-in">
-                <div className="cert-header-row">
-                  <div className="cert-icon-wrapper">
-                    <svg className="cert-svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                      <rect x="2" y="3" width="20" height="14" rx="2" ry="2" />
-                      <line x1="2" y1="10" x2="22" y2="10" />
-                      <path d="M8 21h8" />
-                      <path d="M12 17v4" />
-                    </svg>
-                  </div>
-                  <div className="cert-title-group">
-                    <h3 className="cert-card-title">Global Logistics &amp; Clearance</h3>
-                    <span className="cert-badge">ICEGATE ENABLED</span>
-                  </div>
-                </div>
-                <p className="cert-description">
-                  Fully integrated with the Indian Customs Electronic Gateway (ICEGATE), allowing automated shipping bill filings, fast-track custom clearances, and transparent end-to-end data exchange with international freight networks.
-                </p>
-                <div className="cert-meta">
-                  <div><strong>ICEGATE ID:</strong> <span>AAMCT6839PPIE000</span></div>
-                  <div><strong>Port of Export:</strong> <span>Port of Mangalore (NMPT)</span></div>
-                  <div><strong>Customs Network:</strong> <span>ICEGATE Active</span></div>
-                </div>
+              <div className="cert-logo-item">
+                <img src="/Certify/ICEGATE.png" alt="ICEGATE logo" className="cert-logo" />
               </div>
-
-              <div className="cert-card animate-fade-in">
-                <div className="cert-header-row">
-                  <div className="cert-icon-wrapper">
-                    <svg className="cert-svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                      <polyline points="14 2 14 8 20 8" />
-                      <line x1="16" y1="13" x2="8" y2="13" />
-                      <line x1="16" y1="17" x2="8" y2="17" />
-                      <polyline points="10 9 9 9 8 9" />
-                    </svg>
-                  </div>
-                  <div className="cert-title-group">
-                    <h3 className="cert-card-title">International Coffee Org Traceability</h3>
-                    <span className="cert-badge">ICO CERTIFIED</span>
-                  </div>
-                </div>
-                <p className="cert-description">
-                  Every single coffee shipment exported by Triventa is issued a mandatory, unique ICO Certificate of Origin through the Coffee Board of India’s e-permit system, ensuring global traceability and origin authenticity for our international buyers.
-                </p>
-                <div className="cert-meta">
-                  <div><strong>Compliance Standard:</strong> <span>International Coffee Agreement 2007</span></div>
-                  <div><strong>Documentation:</strong> <span>ICO Certificate of Origin &amp; Valid Export Permits</span></div>
-                </div>
+              <div className="cert-logo-item">
+                <img src="/Certify/MCA.jpg" alt="Ministry of Corporate Affairs logo" className="cert-logo" />
               </div>
             </div>
           </div>
@@ -1040,7 +1143,6 @@ function App() {
                 <span>Phone: <a href="tel:+919148025018"><strong>+91 91480 25018</strong></a></span>
                 <span>Email: <a href="mailto:info@triventaexports.com"><strong>info@triventaexports.com</strong></a></span>
               </div>
-
             </div>
           </div>
         </section>
@@ -1087,6 +1189,7 @@ function App() {
         </footer>
 
       </div>
+
       {/* Interactive Booking Modal */}
       {isModalOpen && (
         <SampleModal

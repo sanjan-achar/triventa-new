@@ -26,6 +26,7 @@ function SampleModal({ isOpen, onClose, beans, initialSelectedBeanId, initialQua
   const [submitMessage, setSubmitMessage] = useState('Initiating request...');
   const [trackingRef] = useState(createTrackingRef);
   const [copiedTrackingRef, setCopiedTrackingRef] = useState(false);
+  const [beanSearchInput, setBeanSearchInput] = useState('');
 
   const handleCopyTrackingRef = async () => {
     if (!trackingRef) return;
@@ -149,8 +150,30 @@ function SampleModal({ isOpen, onClose, beans, initialSelectedBeanId, initialQua
             <div className="modal-grid">
               <div className="modal-col">
                 <h4 className="form-section-title">1. Selected Micro-Lots</h4>
+                <div className="modal-bean-search-wrapper">
+                  <input
+                    type="text"
+                    placeholder="Search by origin or name..."
+                    className="modal-bean-search-input"
+                    value={beanSearchInput}
+                    onChange={(e) => setBeanSearchInput(e.target.value)}
+                  />
+                  {beanSearchInput && (
+                    <button
+                      type="button"
+                      className="modal-bean-search-clear"
+                      onClick={() => setBeanSearchInput('')}
+                      aria-label="Clear search"
+                    >
+                      ✕
+                    </button>
+                  )}
+                </div>
                 <div className="modal-beans-selection">
-                  {beans.map((bean) => (
+                  {beans.filter(bean => {
+                    const query = beanSearchInput.toLowerCase();
+                    return bean.origin.toLowerCase().includes(query) || bean.name.toLowerCase().includes(query);
+                  }).map((bean) => (
                     <label key={bean.id} className={`modal-bean-option ${selectedBeanIds.includes(bean.id) ? 'checked' : ''}`}>
                       <input
                         type="checkbox"

@@ -54,7 +54,7 @@ function PhotoGallery() {
         }
 
         const validPhotos = data.filter(isValidPhoto).map((item, idx) => ({
-          name: typeof item.name === 'string' && item.name.trim() ? item.name.trim() : `Estate photo ${idx + 1}`,
+          name: typeof item.name === 'string' && item.name.trim() ? item.name.trim() : `Gallery photo ${idx + 1}`,
           created: typeof item.created === 'number' ? item.created : 0,
           thumbUrl: item.thumbUrl.trim(),
           fullUrl: item.fullUrl.trim(),
@@ -163,9 +163,9 @@ function PhotoGallery() {
     <section id="gallery" className="gallery-section" ref={sectionRef}>
       <div className="gallery-container">
         <div className="section-header text-center">
-          <h2 className="section-title">Estate Gallery</h2>
+          <h2 className="section-title">Moments in Every Frame</h2>
           <p className="section-subtitle">
-            Snapshots from our shade-grown Arabica and Robusta estates across Karnataka.
+            Explore a curated collection of moments and visuals from the Triventa journey.
           </p>
         </div>
 

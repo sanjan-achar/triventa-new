@@ -3,7 +3,8 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 const GALLERY_API_URL =
   'https://script.google.com/macros/s/AKfycbxBbHLHB_hXSUeKWt8tuwT_wmgOIaoiJnfjYkYa4AMJyYhcXhET1Ap-vMTi4wxBONnxCw/exec';
 
-const PHOTOS_PER_PAGE = 12;
+const DESKTOP_PHOTOS_PER_PAGE = 12;
+const MOBILE_PHOTOS_PER_PAGE = 6;
 
 function isValidPhoto(item) {
   return (
@@ -25,10 +26,31 @@ function PhotoGallery() {
   const [isFullImageLoaded, setIsFullImageLoaded] = useState(false);
   const [fullImageError, setFullImageError] = useState(false);
   const [fetchAttempt, setFetchAttempt] = useState(0);
+  const [photosPerPage, setPhotosPerPage] = useState(() =>
+    window.matchMedia('(max-width: 499px)').matches
+      ? MOBILE_PHOTOS_PER_PAGE
+      : DESKTOP_PHOTOS_PER_PAGE
+  );
 
   const lastFocusedRef = useRef(null);
   const closeButtonRef = useRef(null);
   const sectionRef = useRef(null);
+  const touchStartRef = useRef(null);
+
+  useEffect(() => {
+    const mobileQuery = window.matchMedia('(max-width: 499px)');
+    const updatePhotosPerPage = () => {
+      setPhotosPerPage(
+        mobileQuery.matches ? MOBILE_PHOTOS_PER_PAGE : DESKTOP_PHOTOS_PER_PAGE
+      );
+      setCurrentPage(1);
+      setLightboxIndex(null);
+    };
+
+    updatePhotosPerPage();
+    mobileQuery.addEventListener('change', updatePhotosPerPage);
+    return () => mobileQuery.removeEventListener('change', updatePhotosPerPage);
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -85,10 +107,10 @@ function PhotoGallery() {
     };
   }, [fetchAttempt]);
 
-  const totalPages = Math.max(1, Math.ceil(photos.length / PHOTOS_PER_PAGE));
+  const totalPages = Math.max(1, Math.ceil(photos.length / photosPerPage));
   const safePage = Math.min(currentPage, totalPages);
-  const startIndex = (safePage - 1) * PHOTOS_PER_PAGE;
-  const pagePhotos = photos.slice(startIndex, startIndex + PHOTOS_PER_PAGE);
+  const startIndex = (safePage - 1) * photosPerPage;
+  const pagePhotos = photos.slice(startIndex, startIndex + photosPerPage);
 
   const activePhoto = lightboxIndex !== null ? photos[lightboxIndex] : null;
 
@@ -115,12 +137,12 @@ function PhotoGallery() {
       setLightboxIndex((prev) => {
         if (prev === null) return null;
         const nextIdx = (prev + delta + photos.length) % photos.length;
-        const nextPage = Math.floor(nextIdx / PHOTOS_PER_PAGE) + 1;
+        const nextPage = Math.floor(nextIdx / photosPerPage) + 1;
         setCurrentPage(nextPage);
         return nextIdx;
       });
     },
-    [photos.length]
+    [photos.length, photosPerPage]
   );
 
   // Lightbox keyboard navigation, focus, & scroll lock
@@ -159,6 +181,31 @@ function PhotoGallery() {
     }
   };
 
+  const handleTouchStart = (event) => {
+    const touch = event.changedTouches[0];
+    touchStartRef.current = {
+      x: touch.clientX,
+      y: touch.clientY,
+    };
+  };
+
+  const handleTouchEnd = (event) => {
+    if (!touchStartRef.current) return;
+
+    const touch = event.changedTouches[0];
+    const deltaX = touch.clientX - touchStartRef.current.x;
+    const deltaY = touch.clientY - touchStartRef.current.y;
+    touchStartRef.current = null;
+
+    if (Math.abs(deltaX) < 45 || Math.abs(deltaX) <= Math.abs(deltaY)) return;
+
+    if (deltaX < 0) {
+      handlePageChange(safePage + 1);
+    } else {
+      handlePageChange(safePage - 1);
+    }
+  };
+
   return (
     <section id="gallery" className="gallery-section" ref={sectionRef}>
       <div className="gallery-container">
@@ -171,7 +218,7 @@ function PhotoGallery() {
 
         {isLoading ? (
           <div className="gallery-grid" aria-busy="true" aria-label="Loading gallery photos">
-            {Array.from({ length: PHOTOS_PER_PAGE }, (_, idx) => (
+            {Array.from({ length: photosPerPage }, (_, idx) => (
               <div key={idx} className="gallery-tile gallery-skeleton" aria-hidden="true" />
             ))}
           </div>
@@ -191,12 +238,16 @@ function PhotoGallery() {
           <div className="gallery-state-panel">
             <p className="gallery-state-title">No Photos Yet</p>
             <p className="gallery-state-desc">
-              New estate photographs will appear here as soon as they are uploaded.
+              New photographs will appear here as soon as they are uploaded.
             </p>
           </div>
         ) : (
           <>
-            <div className="gallery-grid">
+            <div
+              className="gallery-grid"
+              onTouchStart={handleTouchStart}
+              onTouchEnd={handleTouchEnd}
+            >
               {pagePhotos.map((photo, idx) => {
                 const globalIdx = startIndex + idx;
                 return (

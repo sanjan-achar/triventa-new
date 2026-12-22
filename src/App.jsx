@@ -1,7 +1,13 @@
-import { useState, useEffect, startTransition } from 'react';
+import { useState, useEffect, useRef, startTransition } from 'react';
 import './App.css';
-import coffeeHeroImg from './assets/coffee_hero.png';
+import arabicaCategoryImg from './assets/category-arabica.jpg';
+import robustaCategoryImg from './assets/category-robusta.jpg';
+import specialityCategoryImg from './assets/category-speciality.jpg';
+import pillarSourcingImg from './assets/pillar-sourcing.jpg';
+import pillarUnroastedImg from './assets/pillar-unroasted.jpg';
+import pillarShippingImg from './assets/pillar-shipping.jpg';
 import BeanCard from './components/BeanCard';
+import PhotoGallery from './components/PhotoGallery';
 import QuoteCalculator from './components/QuoteCalculator';
 import SampleModal from './components/SampleModal';
 import PrivacyPolicy from './components/PrivacyPolicy';
@@ -214,13 +220,9 @@ function App() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [modalInitialBeanId, setModalInitialBeanId] = useState('');
   const [modalInitialQty, setModalInitialQty] = useState(0);
-  const [offerEmail, setOfferEmail] = useState('');
-
-  // Three-panel catalogue state
-  const [catGroup, setCatGroup] = useState('All'); // selected type tag
-  const [selectedDetailBeanId, setSelectedDetailBeanId] = useState(null); // popped-out details modal variety ID
-  const [catSearchInput, setCatSearchInput] = useState('');
-  const [catSearchQuery, setCatSearchQuery] = useState('');
+  // Catalogue state
+  const [selectedGradeGroup, setSelectedGradeGroup] = useState(null);
+  const [selectedDetailBeanId, setSelectedDetailBeanId] = useState(null);
 
   // Timeline active step
   const [activeStep, setActiveStep] = useState(0);
@@ -228,8 +230,11 @@ function App() {
   // Mobile menu state
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
-  // Light/Dark Theme state (Defaults to Light Mode)
-  const [isDarkMode, setIsDarkMode] = useState(false);
+  // Smart navbar state
+  const [isHeaderHidden, setIsHeaderHidden] = useState(false);
+  const [isHeaderScrolled, setIsHeaderScrolled] = useState(false);
+  const [activeSection, setActiveSection] = useState('');
+  const lastScrollYRef = useRef(0);
 
   // Initial loading screen state (3 seconds duration)
   const [isInitialLoading, setIsInitialLoading] = useState(true);
@@ -257,6 +262,81 @@ function App() {
     }, 3000);
     return () => clearTimeout(timer);
   }, []);
+
+  const NAV_ITEMS = [
+    { id: 'about', label: 'About Us' },
+    { id: 'origins', label: 'Catalogue' },
+    { id: 'guide', label: 'Grades Guide' },
+    { id: 'process', label: 'Sourcing Journey' },
+    { id: 'certifications', label: 'Certifications' },
+    { id: 'calculator', label: 'FOB Calculator' },
+    { id: 'gallery', label: 'Gallery' },
+    { id: 'contact', label: 'Contact Us' },
+  ];
+
+  // Smart navbar: transparent over hero -> frosted glass on scroll, auto-hide on scroll down, active section highlight
+  useEffect(() => {
+    if (isInitialLoading || currentPath !== '/') {
+      return;
+    }
+
+    lastScrollYRef.current = Math.max(window.scrollY || 0, 0);
+
+    const handleScroll = () => {
+      const currentY = Math.max(window.scrollY || 0, 0);
+      setIsHeaderScrolled(currentY > 56);
+
+      if (currentY < 56 || isMobileMenuOpen) {
+        setIsHeaderHidden(false);
+        lastScrollYRef.current = currentY;
+        if (currentY < 160) {
+          setActiveSection('');
+        }
+        return;
+      }
+
+      const delta = currentY - lastScrollYRef.current;
+      if (Math.abs(delta) > 8) {
+        setIsHeaderHidden(delta > 0 && currentY > 120);
+        lastScrollYRef.current = currentY;
+      }
+    };
+
+    handleScroll();
+    window.addEventListener('scroll', handleScroll, { passive: true });
+
+    const sectionIds = ['about', 'origins', 'guide', 'process', 'certifications', 'calculator', 'gallery', 'contact'];
+    const sections = sectionIds.map((id) => document.getElementById(id)).filter(Boolean);
+    let observer;
+
+    if (sections.length > 0 && 'IntersectionObserver' in window) {
+      const visibleMap = new Map();
+      observer = new IntersectionObserver(
+        (entries) => {
+          entries.forEach((entry) => {
+            if (entry.isIntersecting) {
+              visibleMap.set(entry.target.id, entry.boundingClientRect.top);
+            } else {
+              visibleMap.delete(entry.target.id);
+            }
+          });
+          if (visibleMap.size > 0) {
+            const topmost = sectionIds.find((id) => visibleMap.has(id));
+            if (topmost) setActiveSection(topmost);
+          } else if ((window.scrollY || 0) < 200) {
+            setActiveSection('');
+          }
+        },
+        { rootMargin: '-28% 0px -52% 0px', threshold: 0 }
+      );
+      sections.forEach((section) => observer.observe(section));
+    }
+
+    return () => {
+      window.removeEventListener('scroll', handleScroll);
+      if (observer) observer.disconnect();
+    };
+  }, [isInitialLoading, currentPath, isMobileMenuOpen]);
 
   useEffect(() => {
     if (!GOOGLE_SHEETS_CSV_URL) {
@@ -328,12 +408,15 @@ function App() {
   }, [selectedBeanIds]);
 
   useEffect(() => {
-    if (isDarkMode) {
-      document.documentElement.classList.add('dark-theme');
-    } else {
-      document.documentElement.classList.remove('dark-theme');
-    }
-  }, [isDarkMode]);
+    const systemTheme = window.matchMedia('(prefers-color-scheme: dark)');
+    const applySystemTheme = (event) => {
+      document.documentElement.classList.toggle('dark-theme', event.matches);
+    };
+
+    applySystemTheme(systemTheme);
+    systemTheme.addEventListener('change', applySystemTheme);
+    return () => systemTheme.removeEventListener('change', applySystemTheme);
+  }, []);
 
   const handleToggleSelectBean = (beanId) => {
     setSelectedBeanIds(prev =>
@@ -349,81 +432,79 @@ function App() {
     setIsModalOpen(true);
   };
 
-  const handleOfferSubmit = async (e) => {
-    e.preventDefault();
-    if (!offerEmail) {
-      alert('Please enter a business email address before joining the offer list.');
-      return;
-    }
-
-    const form = e.target;
-    try {
-      await fetch('/', {
-        method: 'POST',
-        body: new FormData(form),
-      });
-      alert('Thank you for subscribing to Triventa Exports harvest list.');
-      setOfferEmail('');
-    } catch (err) {
-      console.error('Offer list submission failed:', err);
-      alert('There was an issue submitting your request. Please try again or email info@triventaexports.com.');
-    }
-  };
-
   const handleClearSelection = () => {
     setSelectedBeanIds([]);
   };
 
-  // Three-panel catalogue helpers
-  const TYPE_GROUPS = [
-    { key: 'All',               label: 'All',               desc: 'All available coffee grades' },
-    { key: 'Arabica',          label: 'Arabica',           desc: 'Washed & natural Arabica grades' },
-    { key: 'Robusta',          label: 'Robusta',           desc: 'Parchment & cherry Robusta grades' },
-    { key: 'Speciality Blends', label: 'Speciality Blends', desc: 'Curated multi-origin blends' },
+  const CATALOG_GROUPS = [
+    {
+      key: 'Arabica',
+      label: 'Arabica',
+      desc: 'Washed and natural Arabica grades',
+      image: arabicaCategoryImg,
+      imageAlt: 'Raw unroasted green Arabica coffee beans',
+    },
+    {
+      key: 'Robusta',
+      label: 'Robusta',
+      desc: 'Parchment and cherry Robusta grades',
+      image: robustaCategoryImg,
+      imageAlt: 'Raw unroasted green Robusta coffee beans',
+    },
+    {
+      key: 'Speciality',
+      label: 'Speciality Grades',
+      desc: 'Distinctive, high-quality Indian coffee grades',
+      image: specialityCategoryImg,
+      imageAlt: 'Bold unroasted green speciality grade coffee beans',
+    },
   ];
 
   function beanMatchesGroup(bean, group) {
-    if (group === 'All') return true;
+    const categoryTags = {
+      Arabica: ['arabica'],
+      Robusta: ['robusta'],
+      Speciality: [
+        'speciality',
+        'specialty',
+        'speciality grade',
+        'specialty grade',
+        'speciality grades',
+        'specialty grades',
+        'speciality blend',
+        'specialty blend',
+        'speciality blends',
+        'specialty blends',
+      ],
+    };
 
-    // 1. Explicit tag check (from the Tag/Tags column in spreadsheet)
-    if (bean.tag) {
-      const normalizedTag = bean.tag.trim().toLowerCase();
-      const normalizedGroup = group.toLowerCase();
-      if (normalizedTag === normalizedGroup) return true;
-      if (normalizedGroup === 'speciality blends' && (normalizedTag.includes('blend') || normalizedTag.includes('speciality') || normalizedTag.includes('specialty'))) {
-        return true;
-      }
-      return false; // Strict match if column is populated
+    if (bean.tag !== undefined) {
+      const tags = String(bean.tag ?? '')
+        .split(/[,;|/]+/)
+        .map(tag => tag.trim().toLowerCase().replace(/[-_]+/g, ' ').replace(/\s+/g, ' '))
+        .filter(Boolean);
+      return tags.some(tag => categoryTags[group]?.includes(tag));
     }
 
-    // 2. Fallback heuristic matching for backward compatibility
-    const fields = [bean.name, bean.type, bean.process].map(f => (f || '').toLowerCase());
-    if (group === 'Arabica') return fields.some(f => f.includes('arabica'));
-    if (group === 'Robusta') return fields.some(f => f.includes('robusta'));
-    if (group === 'Speciality Blends') return fields.some(f => f.includes('blend') || f.includes('speciality') || f.includes('specialty'));
-    return true;
+    // Older local fallback records predate the spreadsheet Tags column.
+    const fields = [bean.name, bean.type, bean.process, bean.refersText, bean.description]
+      .filter(Boolean)
+      .join(' ')
+      .toLowerCase();
+
+    if (group === 'Arabica') return fields.includes('arabica');
+    if (group === 'Robusta') return fields.includes('robusta');
+    if (group === 'Speciality') {
+      return ['speciality', 'specialty', 'apex'].some(term => fields.includes(term));
+    }
+    return false;
   }
-
-  const filteredGroupBeans = beans.filter(bean => {
-    // 1. Tag group filter
-    if (!beanMatchesGroup(bean, catGroup)) return false;
-    
-    // 2. Global search query
-    if (catSearchQuery) {
-      const q = catSearchQuery.toLowerCase();
-      return (bean.name || '').toLowerCase().includes(q) ||
-             (bean.origin || '').toLowerCase().includes(q) ||
-             (bean.gradeCode || '').toLowerCase().includes(q) ||
-             (bean.description || '').toLowerCase().includes(q);
-    }
-    return true;
-  });
 
   const timelineSteps = [
     {
-      title: "Local Coffee Board Sourcing",
-      subtitle: "Phase 1: Auction & Board Sourcing",
-      desc: "We secure our high-grade green coffee lots directly through the local coffee boards in Chikkamagaluru, validating authentic plantation origins and supporting transparent pricing structures for growers."
+      title: "Direct Coffee Sourcing",
+      subtitle: "Phase 1: Sourcing & Procurement",
+      desc: "We source carefully selected green coffee beans through established local auction networks and trusted suppliers, ensuring quality, traceability, and transparency throughout the procurement process."
     },
     {
       title: "Grading & Density Selection",
@@ -471,7 +552,9 @@ function App() {
     <>
       <div className="page-shell">
         {/* Header & Navigation */}
-        <header className="site-header">
+        <header
+          className={`site-header${isHeaderScrolled ? ' scrolled' : ''}${isHeaderHidden && !isMobileMenuOpen ? ' hidden' : ''}`}
+        >
           <div className="header-container">
             <a href="/" className="logo-container logo-link">
               <span
@@ -481,23 +564,19 @@ function App() {
               />
               <span className="logo-text">TRIVENTA EXPORTS</span>
             </a>
-            <nav className="site-nav">
-              <a href="#origins">Green Varieties</a>
-              <a href="#guide">Grades Guide</a>
-              <a href="#process">Sourcing Journey</a>
-              <a href="#certifications">Certifications</a>
-              <a href="#calculator">FOB Calculator</a>
+            <nav className="site-nav" aria-label="Primary navigation">
+              {NAV_ITEMS.map((item) => (
+                <a
+                  key={item.id}
+                  href={`#${item.id}`}
+                  className={activeSection === item.id ? 'active' : undefined}
+                  aria-current={activeSection === item.id ? 'location' : undefined}
+                >
+                  {item.label}
+                </a>
+              ))}
             </nav>
             <div className="header-actions">
-              {/* Theme Switcher Button */}
-              <button
-                type="button"
-                className="theme-toggle-btn"
-                onClick={() => setIsDarkMode(!isDarkMode)}
-                aria-label="Toggle light and dark themes"
-              >
-                {isDarkMode ? '☀️ Light' : '🌙 Dark'}
-              </button>
               <button
                 type="button"
                 className="nav-cta-btn"
@@ -510,6 +589,8 @@ function App() {
                 className={`mobile-menu-toggle ${isMobileMenuOpen ? 'open' : ''}`}
                 onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
                 aria-label="Toggle mobile menu"
+                aria-expanded={isMobileMenuOpen}
+                aria-controls="mobile-navigation"
               >
                 <span className="hamburger-bar"></span>
                 <span className="hamburger-bar"></span>
@@ -520,7 +601,11 @@ function App() {
         </header>
 
         {/* Mobile Navigation Drawer */}
-        <div className={`mobile-nav-drawer ${isMobileMenuOpen ? 'open' : ''}`}>
+        <div id="mobile-navigation" className={`mobile-nav-drawer ${isMobileMenuOpen ? 'open' : ''}`}>
+          <a href="/" className="mobile-nav-brand logo-link" onClick={() => setIsMobileMenuOpen(false)}>
+            <span className="logo-image" aria-label="Triventa Exports Logo" role="img" />
+            <span className="logo-text">TRIVENTA EXPORTS</span>
+          </a>
           <button
             type="button"
             className="mobile-close-btn"
@@ -532,20 +617,18 @@ function App() {
               <line x1="6" y1="6" x2="18" y2="18" />
             </svg>
           </button>
-          <nav className="mobile-nav-links">
-            <a href="#origins" onClick={() => setIsMobileMenuOpen(false)}>Green Varieties</a>
-            <a href="#guide" onClick={() => setIsMobileMenuOpen(false)}>Grades Guide</a>
-            <a href="#process" onClick={() => setIsMobileMenuOpen(false)}>Sourcing Journey</a>
-            <a href="#certifications" onClick={() => setIsMobileMenuOpen(false)}>Certifications</a>
-            <a href="#calculator" onClick={() => setIsMobileMenuOpen(false)}>FOB Calculator</a>
-
-            <button
-              type="button"
-              className="mobile-theme-toggle-btn"
-              onClick={() => setIsDarkMode(!isDarkMode)}
-            >
-              Switch to {isDarkMode ? 'Light Mode' : 'Dark Mode'}
-            </button>
+          <nav className="mobile-nav-links" aria-label="Mobile navigation">
+            {NAV_ITEMS.map((item) => (
+              <a
+                key={item.id}
+                href={`#${item.id}`}
+                className={activeSection === item.id ? 'active' : undefined}
+                aria-current={activeSection === item.id ? 'location' : undefined}
+                onClick={() => setIsMobileMenuOpen(false)}
+              >
+                {item.label}
+              </a>
+            ))}
 
             <button
               type="button"
@@ -562,41 +645,56 @@ function App() {
 
         {/* Hero Section */}
         <section className="hero-section">
-          <div className="hero-container">
-            <div className="hero-content animate-fade-in">
-              <span className="hero-badge">Coffee Exporters from KARNATAKA.</span>
-              <p className="hero-slogan"></p>
-              <h1 className="hero-title">
-                Your Gateway to Global Markets
-              </h1>
-              <p className="hero-description">
-                Triventa Exports supplies unroasted green coffee beans sourced through the local coffee boards in Karnataka, India. We deal exclusively in raw green Arabica and Robusta grades for global roasters.
-              </p>
-              <div className="hero-actions-container">
-                <a href="#origins" className="primary-btn">
-                  Explore Green Grades
-                </a>
-                <a href="#calculator" className="secondary-btn">
-                  FOB Price Calculator
-                </a>
-                <a href="https://wa.me/919148025018" target="_blank" rel="noopener noreferrer" className="hero-whatsapp-btn">
-                  WhatsApp Trade Desk
-                </a>
+          <div className="hero-container hero-centered animate-fade-in">
+            <span className="hero-badge">Coffee Exporters from KARNATAKA.</span>
+            <h1 className="hero-title">
+              Your Gateway to Indian Green Coffee
+            </h1>
+            <p className="hero-description">
+              Triventa Exports specialises in sourcing and exporting premium unroasted Arabica and Robusta coffee from Karnataka, India. Through our network of growers, estates and established suppliers, we connect international buyers with quality Indian coffee and dependable export solutions.
+            </p>
+            <div className="hero-actions-container">
+              <a href="#origins" className="primary-btn">
+                Explore Green Grades
+              </a>
+              <a href="#calculator" className="secondary-btn">
+                FOB Price Calculator
+              </a>
+              <a href="https://wa.me/919148025018" target="_blank" rel="noopener noreferrer" className="hero-whatsapp-btn">
+                WhatsApp Trade Desk
+              </a>
+            </div>
+            <div className="hero-stats">
+              <div className="stat-item">
+                <span className="stat-number">Karnataka</span>
+                <span className="stat-label">Indian coffee origin</span>
               </div>
-              <div className="hero-stats">
+              <div className="stat-item">
+                <span className="stat-number">Arabica &amp; Robusta</span>
+                <span className="stat-label">Green coffee varieties</span>
+              </div>
+              <div className="stat-item">
+                <span className="stat-number">Worldwide</span>
+                <span className="stat-label">Export destinations</span>
               </div>
             </div>
-            <div className="hero-media animate-fade-in">
-              <div className="media-wrapper">
-                <img
-                  src={coffeeHeroImg}
-                  className="hero-image-main"
-                  alt="Premium raw green coffee beans and specialty unroasted coffee beans arranged minimally on a ceramic plate"
-                />
-                <div className="media-overlay-tag">
-                  <span className="crop-status">● GREEN COFFEE ONLY</span>
-                </div>
-              </div>
+          </div>
+        </section>
+
+        {/* About Us Section */}
+        <section id="about" className="about-contact-section about-page-section">
+          <div className="about-contact-container about-only-container">
+            <div className="about-section-heading">
+              <span className="about-contact-eyebrow">ABOUT TRIVENTA</span>
+              <h2 className="about-section-title">About Us</h2>
+            </div>
+            <div className="about-section-content">
+              <p>
+                Triventa Exports specialises in sourcing and exporting premium unroasted Arabica and Robusta coffee from Karnataka, India. Through our network of growers, estates and established suppliers, we connect international buyers with quality Indian coffee and dependable export solutions.
+              </p>
+              <a className="about-contact-journey-link" href="#process">
+                Discover our sourcing journey <span aria-hidden="true">→</span>
+              </a>
             </div>
           </div>
         </section>
@@ -610,24 +708,48 @@ function App() {
             </div>
             <div className="pillars-grid">
               <div className="pillar-card">
-                <div className="pillar-icon">🏛️</div>
-                <h3 className="pillar-title">Coffee Board Sourced</h3>
+                <div className="pillar-media">
+                  <img
+                    src={pillarSourcingImg}
+                    alt="Freshly harvested ripe red coffee cherries in a woven basket at a Karnataka coffee estate"
+                    className="pillar-image"
+                    style={{ objectPosition: 'center 55%' }}
+                    loading="lazy"
+                  />
+                </div>
+                <h3 className="pillar-title">Direct coffee sourcing</h3>
                 <p className="pillar-description">
-                  Our coffee lots are purchased directly from local coffee boards in Karnataka, guaranteeing authenticity, legal grading, and absolute lot traceability.
+                  We source coffee directly from trusted growers, estates and established suppliers across Karnataka, ensuring consistent quality, authenticity and reliable traceability.
                 </p>
               </div>
               <div className="pillar-card">
-                <div className="pillar-icon">🌱</div>
+                <div className="pillar-media">
+                  <img
+                    src={pillarUnroastedImg}
+                    alt="Grower turning unroasted green coffee beans drying on raised beds under the sun"
+                    className="pillar-image"
+                    style={{ objectPosition: 'center 30%' }}
+                    loading="lazy"
+                  />
+                </div>
                 <h3 className="pillar-title">100% Unroasted Green</h3>
                 <p className="pillar-description">
                   We specialize strictly in raw green beans. By maintaining control over milling, moisture (10-12%), and bagging, we protect flavor potentials.
                 </p>
               </div>
               <div className="pillar-card">
-                <div className="pillar-icon">🚢</div>
-                <h3 className="pillar-title">Direct Mangalore Shipping</h3>
+                <div className="pillar-media">
+                  <img
+                    src={pillarShippingImg}
+                    alt="Jute export bags of green coffee stacked on pallets inside a shipping container"
+                    className="pillar-image"
+                    style={{ objectPosition: 'center 45%' }}
+                    loading="lazy"
+                  />
+                </div>
+                <h3 className="pillar-title">Seamless Shipping</h3>
                 <p className="pillar-description">
-                  Our offices manage bagging in GrainPro liners, customs clearance at the Port of Mangalore, and freight delivery globally.
+                  We oversee the complete export process, from quality packaging and export documentation to customs clearance and international freight, ensuring seamless delivery to destinations worldwide.
                 </p>
               </div>
             </div>
@@ -639,17 +761,14 @@ function App() {
           <div className="showcase-container">
             <div className="section-header">
               <h2 className="section-title">Wholesale Green Coffee Catalog</h2>
-              <p className="section-subtitle">Select a coffee type, then browse varieties and view full details.</p>
+              <p className="section-subtitle">Choose a coffee category to browse available grades and view their specifications.</p>
             </div>
 
-            {/* Tab + Card Grid Catalogue */}
+            {/* Coffee category tiles */}
             {isLoading ? (
               <div className="ccat-loading">
-                <div className="ccat-tags-skeleton">
-                  {[1,2,3,4].map(i => <div key={i} className="ccat-tag-skeleton animate-pulse"></div>)}
-                </div>
-                <div className="ccat-grid">
-                  {Array.from({length:6}).map((_,i) => <div key={i} className="ccat-card-skeleton animate-pulse"></div>)}
+                <div className="ccat-category-grid">
+                  {Array.from({ length: 3 }, (_, i) => <div key={i} className="ccat-category-skeleton animate-pulse"></div>)}
                 </div>
               </div>
             ) : error ? (
@@ -671,134 +790,108 @@ function App() {
               </div>
             ) : (
               <>
-                {/* Catalogue Header Row with Tags and Search */}
-                <div className="ccat-header-row">
-                  {/* Category Tags */}
-                  <div className="ccat-tags" role="group" aria-label="Filter varieties by type">
-                    {TYPE_GROUPS.map(group => {
-                      const count = beans.filter(b => beanMatchesGroup(b, group.key)).length;
-                      return (
-                        <button
-                          key={group.key}
-                          type="button"
-                          aria-pressed={catGroup === group.key}
-                          className={`ccat-tag ${catGroup === group.key ? 'active' : ''}`}
-                          onClick={() => {
-                            setCatGroup(group.key);
-                            setSelectedDetailBeanId(null);
-                          }}
-                        >
-                          {group.label}
-                          <span className="ccat-tag-count">{count}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {/* General Search Form */}
-                  <form
-                    onSubmit={(e) => { e.preventDefault(); setCatSearchQuery(catSearchInput); }}
-                    className="ccat-search-form"
-                  >
-                    <div className="ccat-search-wrapper">
-                      <input
-                        type="text"
-                        className="ccat-search-input"
-                        placeholder="Search varieties..."
-                        value={catSearchInput}
-                        onChange={(e) => setCatSearchInput(e.target.value)}
-                      />
-                      {catSearchInput && (
-                        <button
-                          type="button"
-                          className="ccat-search-clear"
-                          onClick={() => { setCatSearchInput(''); setCatSearchQuery(''); }}
-                          aria-label="Clear search"
-                        >
-                          ✕
-                        </button>
-                      )}
-                    </div>
-                    <button type="submit" className="ccat-search-submit">
-                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" width="14" height="14">
-                        <circle cx="11" cy="11" r="8"></circle>
-                        <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-                      </svg>
-                      Search
-                    </button>
-                  </form>
+                <div className="ccat-category-grid">
+                  {CATALOG_GROUPS.map(group => {
+                    const count = beans.filter(bean => beanMatchesGroup(bean, group.key)).length;
+                    return (
+                      <button
+                        key={group.key}
+                        type="button"
+                        className="ccat-category-tile"
+                        onClick={() => setSelectedGradeGroup(group.key)}
+                        aria-haspopup="dialog"
+                        aria-label={`Browse ${group.label} (${count} ${count === 1 ? 'grade' : 'grades'})`}
+                      >
+                        <span className="ccat-category-media">
+                          <img
+                            src={group.image}
+                            alt={group.imageAlt}
+                            className="ccat-category-image"
+                            loading="lazy"
+                          />
+                        </span>
+                        <span className="ccat-category-body">
+                          <span className="ccat-category-title">{group.label}</span>
+                          <span className="ccat-category-description">{group.desc}</span>
+                          <span className="ccat-category-footer">
+                            <span>{count} {count === 1 ? 'grade' : 'grades'}</span>
+                            <span className="ccat-category-link">Explore grades <span aria-hidden="true">→</span></span>
+                          </span>
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
 
-                {/* Card Grid */}
-                {filteredGroupBeans.length > 0 ? (
-                  <div className="ccat-grid">
-                    {filteredGroupBeans.map(bean => {
-                      const isInCart = selectedBeanIds.includes(bean.id);
-                      return (
-                        <div
-                          key={bean.id}
-                          className={`ccat-card ${isInCart ? 'in-cart' : ''}`}
+                {selectedGradeGroup && (() => {
+                  const group = CATALOG_GROUPS.find(item => item.key === selectedGradeGroup);
+                  if (!group) return null;
+                  const groupBeans = beans.filter(bean => beanMatchesGroup(bean, group.key));
+                  return (
+                    <div className="ccat-modal-overlay" onClick={() => setSelectedGradeGroup(null)}>
+                      <div
+                        className="ccat-modal-card ccat-grade-picker"
+                        role="dialog"
+                        aria-modal="true"
+                        aria-labelledby="ccat-grade-picker-title"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <button
+                          type="button"
+                          className="ccat-modal-close"
+                          onClick={() => setSelectedGradeGroup(null)}
+                          aria-label="Close grade selection"
                         >
-                          <div className="ccat-card-header">
-                            <div className="ccat-card-meta">
-                              <span className="ccat-card-origin">{bean.origin}</span>
-                              {bean.availability && (() => {
-                                const text = bean.availability.toLowerCase();
-                                let statusClass = 'available'; // Default green
-                                if (text.includes('demand')) {
-                                  statusClass = 'on-demand'; // Orange
-                                } else if (text.includes('limit')) {
-                                  statusClass = 'limited'; // Red
-                                }
-                                return (
-                                  <span className={`ccat-avail-badge ${statusClass}`}>
-                                    {bean.availability}
+                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" width="18" height="18">
+                            <line x1="18" y1="6" x2="6" y2="18"></line>
+                            <line x1="6" y1="6" x2="18" y2="18"></line>
+                          </svg>
+                        </button>
+                        <div className="ccat-modal-content">
+                          <span className="ccat-modal-origin">{group.label}</span>
+                          <h3 className="ccat-modal-name" id="ccat-grade-picker-title">Available grades</h3>
+                          <p className="ccat-grade-picker-subtitle">Select a grade to view its product specifications.</p>
+                          {groupBeans.length > 0 ? (
+                            <div className="ccat-grade-list">
+                              {groupBeans.map(bean => (
+                                <button
+                                  key={bean.id}
+                                  type="button"
+                                  className="ccat-grade-option"
+                                  onClick={() => {
+                                    setSelectedGradeGroup(null);
+                                    setSelectedDetailBeanId(bean.id);
+                                  }}
+                                >
+                                  <span className="ccat-grade-option-content">
+                                    <span className="ccat-grade-option-name">{bean.name}</span>
+                                    <span className="ccat-grade-option-origin">{bean.origin}</span>
+                                    {(() => {
+                                      const availability = String(bean.availability ?? '').toLowerCase();
+                                      const isOnDemand = /demand|inquire|enquire|limited|unavailable|out of stock/.test(availability);
+                                      return (
+                                        <span className={`ccat-grade-option-availability ${isOnDemand ? 'on-demand' : 'available'}`}>
+                                          <span className="ccat-availability-dot" aria-hidden="true"></span>
+                                          {isOnDemand ? 'Available on Request' : 'Available'}
+                                        </span>
+                                      );
+                                    })()}
                                   </span>
-                                );
-                              })()}
+                                  <span className="ccat-grade-option-meta">
+                                    {bean.gradeCode && <span className="ccat-modal-grade">{bean.gradeCode}</span>}
+                                    <span className="ccat-grade-option-arrow" aria-hidden="true">→</span>
+                                  </span>
+                                </button>
+                              ))}
                             </div>
-                            <h3 className="ccat-card-name">{bean.name}</h3>
-                            {bean.gradeCode && (
-                              <span className="ccat-card-grade">{bean.gradeCode}</span>
-                            )}
-                          </div>
-                          <div className="ccat-card-actions">
-                            <button
-                              type="button"
-                              className={`ccat-sample-btn ${isInCart ? 'selected' : ''}`}
-                              onClick={() => handleToggleSelectBean(bean.id)}
-                            >
-                              {isInCart ? (
-                                <><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" width="14" height="14"><polyline points="20 6 9 17 4 12"></polyline></svg> Added</>
-                              ) : 'Request Sample'}
-                            </button>
-                            <button
-                              type="button"
-                              className="ccat-details-btn"
-                              onClick={() => setSelectedDetailBeanId(bean.id)}
-                            >
-                              Details
-                              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="13" height="13">
-                                <polyline points="9 18 15 12 9 6"></polyline>
-                              </svg>
-                            </button>
-                          </div>
+                          ) : (
+                            <p className="ccat-grade-empty">No grades are currently listed in this category.</p>
+                          )}
                         </div>
-                      );
-                    })}
-                  </div>
-                ) : (
-                  <div className="empty-state">
-                    <p>No varieties found matching "{catSearchQuery}" in {catGroup}.</p>
-                    <button
-                      type="button"
-                      className="reset-filters-btn"
-                      onClick={() => { setCatSearchInput(''); setCatSearchQuery(''); }}
-                    >
-                      Reset Search
-                    </button>
-                  </div>
-                )}
+                      </div>
+                    </div>
+                  );
+                })()}
 
                 {/* Pop-out Vertical Contrast Details Modal */}
                 {selectedDetailBeanId && (() => {
@@ -985,7 +1078,7 @@ function App() {
                       <tr>
                         <td><strong>AAA</strong> (MNEB)</td>
                         <td>Screen 19+ (7.50 mm)</td>
-                        <td>The largest beans available. Perfect uniformity, zero defects.</td>
+                        <td>Extra-large beans with consistent sizing, carefully graded for quality and uniformity.</td>
                       </tr>
                       <tr>
                         <td><strong>AA</strong> (Plantation)</td>
@@ -1108,40 +1201,42 @@ function App() {
           </div>
         </section>
 
-        {/* Newsletter / Contact Section */}
-        <section id="about" className="contact-banner">
-          <div className="contact-banner-container">
-            <div className="banner-content text-center">
-              <div className="section-header text-center">
-                <h2 className="section-title">Receive Harvest Alerts &amp; Offer Lists</h2>
-                <p className="section-subtitle">Subscribe to receive green coffee micro-lot allocations, pre-harvest cupping sheets, and shipping schedules.</p>
-              </div>
-              <form
-                name="offer-list"
-                method="POST"
-                data-netlify="true"
-                netlify-honeypot="bot-field"
-                onSubmit={handleOfferSubmit}
-                className="subscribe-form"
+        {/* Dynamic Estate Gallery Section */}
+        <PhotoGallery />
+
+        {/* Get in Touch Section */}
+        <section id="contact" className="about-contact-section">
+          <div className="about-contact-container contact-layout">
+            <div className="contact-intro">
+              <span className="about-contact-eyebrow">TRADE DESK</span>
+              <h2 className="about-section-title">Get in Touch</h2>
+              <p className="contact-intro-copy">
+                Contact our team for export enquiries, grade availability, and sample requests.
+              </p>
+              <a
+                className="about-contact-whatsapp-btn"
+                href="https://web.whatsapp.com/send?phone=919148025018"
+                target="_blank"
+                rel="noopener noreferrer"
               >
-                <input type="hidden" name="form-name" value="offer-list" />
-                <input type="hidden" name="bot-field" />
-                <input
-                  type="email"
-                  name="email"
-                  className="sub-input"
-                  placeholder="Enter business email address"
-                  value={offerEmail}
-                  onChange={(e) => setOfferEmail(e.target.value)}
-                  required
-                />
-                <button type="submit" className="sub-btn">
-                  Join Offer List
-                </button>
-              </form>
-              <div className="contact-details">
-                <span>Phone: <a href="tel:+919148025018"><strong>+91 91480 25018</strong></a></span>
-                <span>Email: <a href="mailto:info@triventaexports.com"><strong>info@triventaexports.com</strong></a></span>
+                Connect
+              </a>
+            </div>
+
+            <div className="contact-details-list">
+              <a className="contact-detail-item" href="tel:+919148025018">
+                <span>Phone</span>
+                <strong>+91 91480 25018</strong>
+                <span className="contact-detail-arrow" aria-hidden="true">↗</span>
+              </a>
+              <a className="contact-detail-item" href="mailto:info@triventaexports.com">
+                <span>Email</span>
+                <strong>info@triventaexports.com</strong>
+                <span className="contact-detail-arrow" aria-hidden="true">↗</span>
+              </a>
+              <div className="contact-detail-item contact-office-detail">
+                <span>Corporate Office</span>
+                <strong>Mangalore, Karnataka, India</strong>
               </div>
             </div>
           </div>
@@ -1170,16 +1265,17 @@ function App() {
                 <h4 className="footer-title">Logistics &amp; Sourcing</h4>
                 <a href="#calculator">FOB Calculator</a>
                 <a href="#process">Sourcing Journey</a>
+                <a href="#contact">Get in Touch</a>
                 <a href="#" onClick={(e) => { e.preventDefault(); setIsModalOpen(true); }}>Request Samples</a>
               </div>
 
               <div className="footer-links-col">
-                <h4 className="footer-title">Coffee Grades</h4>
-                <a href="#origins">Arabica Plantation AA (PL AA)</a>
-                <a href="#origins">Robusta Parchment AB (RP AB)</a>
-                <a href="#origins">Arabica Cherry A (AC A)</a>
-                <a href="#origins">Mysore Nuggets Extra Bold (PL AAA)</a>
-                <a href="#origins">Robusta Kaapi Royale (RKR)</a>
+                <h4 className="footer-title">Catalogue</h4>
+                {CATALOG_GROUPS.map((group) => (
+                  <a key={group.key} href="#origins">
+                    {group.label}
+                  </a>
+                ))}
               </div>
             </div>
             <div className="footer-bottom-row">

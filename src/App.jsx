@@ -281,10 +281,34 @@ function App() {
     }
 
     lastScrollYRef.current = Math.max(window.scrollY || 0, 0);
+    let scrollRafId = null;
+
+    const updateGradientVars = (scrollY) => {
+      const maxScroll = Math.max(
+        document.documentElement.scrollHeight - window.innerHeight,
+        1
+      );
+      const progress = Math.min(Math.max(scrollY / maxScroll, 0), 1);
+      const rootStyle = document.documentElement.style;
+      rootStyle.setProperty('--scroll-progress', progress.toFixed(4));
+      rootStyle.setProperty('--grad-hue', `${(-18 + progress * 72).toFixed(2)}deg`);
+      rootStyle.setProperty('--grad-angle', `${(130 + progress * 90).toFixed(2)}deg`);
+      rootStyle.setProperty('--grad-shift-x', `${(Math.sin(progress * Math.PI * 2) * 14).toFixed(2)}%`);
+      rootStyle.setProperty('--grad-shift-y', `${(progress * -20).toFixed(2)}%`);
+      rootStyle.setProperty('--grad-orb-x', `${(Math.cos(progress * Math.PI * 1.5) * 16).toFixed(2)}%`);
+      rootStyle.setProperty('--grad-orb-y', `${(-10 + progress * 26).toFixed(2)}%`);
+    };
 
     const handleScroll = () => {
       const currentY = Math.max(window.scrollY || 0, 0);
       setIsHeaderScrolled(currentY > 56);
+
+      if (scrollRafId === null) {
+        scrollRafId = window.requestAnimationFrame(() => {
+          updateGradientVars(Math.max(window.scrollY || 0, 0));
+          scrollRafId = null;
+        });
+      }
 
       if (currentY < 56 || isMobileMenuOpen) {
         setIsHeaderHidden(false);
@@ -302,8 +326,10 @@ function App() {
       }
     };
 
+    updateGradientVars(lastScrollYRef.current);
     handleScroll();
     window.addEventListener('scroll', handleScroll, { passive: true });
+    window.addEventListener('resize', handleScroll, { passive: true });
 
     const sectionIds = ['about', 'origins', 'guide', 'process', 'certifications', 'calculator', 'gallery', 'contact'];
     const sections = sectionIds.map((id) => document.getElementById(id)).filter(Boolean);
@@ -334,6 +360,8 @@ function App() {
 
     return () => {
       window.removeEventListener('scroll', handleScroll);
+      window.removeEventListener('resize', handleScroll);
+      if (scrollRafId !== null) window.cancelAnimationFrame(scrollRafId);
       if (observer) observer.disconnect();
     };
   }, [isInitialLoading, currentPath, isMobileMenuOpen]);

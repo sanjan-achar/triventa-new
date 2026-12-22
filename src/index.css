@@ -40,23 +40,23 @@ html {
 }
 
 .dark-theme {
-  /* Darkest Maroon Single-Color Palette (Dark Mode) */
-  --bg-primary: #22060B;
-  --bg-secondary: #22060B;
-  --bg-tertiary: #22060B;
-  --text-primary: #FAF7F2;
-  --text-secondary: #D4C3BD;
-  --accent-coffee: #C69A80;
-  --accent-green: #8DA288;
+  /* Deep Forest-Obsidian Palette with Animated Scroll Gradient (Dark Mode) */
+  --bg-primary: #091412;
+  --bg-secondary: #0E1C19;
+  --bg-tertiary: #132421;
+  --text-primary: #F5F2EB;
+  --text-secondary: #C2CEC6;
+  --accent-coffee: #CCA286;
+  --accent-green: #93B599;
   --accent-terracotta: #E38362;
-  --accent-gold: #E7B777;
-  --border: rgba(250, 247, 242, 0.16);
-  --border-subtle: rgba(250, 247, 242, 0.09);
-  --glass-bg: rgba(34, 6, 11, 0.88);
-  --glass-border: rgba(250, 247, 242, 0.1);
-  --shadow-sm: 0 2px 4px rgba(0, 0, 0, 0.2);
-  --shadow-md: 0 8px 16px -4px rgba(0, 0, 0, 0.4);
-  --shadow-lg: 0 20px 24px -4px rgba(0, 0, 0, 0.5);
+  --accent-gold: #E2B87A;
+  --border: rgba(245, 242, 235, 0.14);
+  --border-subtle: rgba(245, 242, 235, 0.08);
+  --glass-bg: rgba(9, 20, 18, 0.78);
+  --glass-border: rgba(245, 242, 235, 0.12);
+  --shadow-sm: 0 2px 4px rgba(0, 0, 0, 0.25);
+  --shadow-md: 0 8px 18px -4px rgba(0, 0, 0, 0.45);
+  --shadow-lg: 0 20px 28px -4px rgba(0, 0, 0, 0.55);
   --brand-fill: var(--accent-coffee);
   --brand-contrast: var(--text-primary);
 }

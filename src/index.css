@@ -6,20 +6,20 @@ html {
 }
 
 :root {
-  /* Warm Premium Editorial Palette (Light Mode) */
+  /* Warm Cream Single-Color Palette (Light Mode) */
   --bg-primary: #FAF7F2;
-  --bg-secondary: #F4ECE1;
-  --bg-tertiary: #E8DCCB;
+  --bg-secondary: #FAF7F2;
+  --bg-tertiary: #FAF7F2;
   --text-primary: #1F1510;
   --text-secondary: #5C4B41;
   --accent-coffee: #7C5036;
   --accent-green: #4E5E4A;
   --accent-terracotta: #C6633E;
   --accent-gold: #D69F54;
-  --border: rgba(31, 21, 16, 0.12);
-  --border-subtle: rgba(31, 21, 16, 0.06);
-  --glass-bg: rgba(250, 247, 242, 0.85);
-  --glass-border: rgba(31, 21, 16, 0.08);
+  --border: rgba(31, 21, 16, 0.14);
+  --border-subtle: rgba(31, 21, 16, 0.08);
+  --glass-bg: rgba(250, 247, 242, 0.88);
+  --glass-border: rgba(31, 21, 16, 0.1);
   --shadow-sm: 0 2px 4px rgba(31, 21, 16, 0.04);
   --shadow-md: 0 8px 16px -4px rgba(31, 21, 16, 0.08);
   --shadow-lg: 0 20px 24px -4px rgba(31, 21, 16, 0.12);
@@ -40,20 +40,20 @@ html {
 }
 
 .dark-theme {
-  /* Roasted Espresso Palette (Dark Mode) */
-  --bg-primary: #120E0C;
-  --bg-secondary: #1C1613;
-  --bg-tertiary: #2D231F;
+  /* Darkest Maroon Single-Color Palette (Dark Mode) */
+  --bg-primary: #22060B;
+  --bg-secondary: #22060B;
+  --bg-tertiary: #22060B;
   --text-primary: #FAF7F2;
-  --text-secondary: #BFAEA4;
+  --text-secondary: #D4C3BD;
   --accent-coffee: #C69A80;
   --accent-green: #8DA288;
   --accent-terracotta: #E38362;
   --accent-gold: #E7B777;
-  --border: rgba(250, 247, 242, 0.12);
-  --border-subtle: rgba(250, 247, 242, 0.06);
-  --glass-bg: rgba(18, 14, 12, 0.85);
-  --glass-border: rgba(250, 247, 242, 0.08);
+  --border: rgba(250, 247, 242, 0.16);
+  --border-subtle: rgba(250, 247, 242, 0.09);
+  --glass-bg: rgba(34, 6, 11, 0.88);
+  --glass-border: rgba(250, 247, 242, 0.1);
   --shadow-sm: 0 2px 4px rgba(0, 0, 0, 0.2);
   --shadow-md: 0 8px 16px -4px rgba(0, 0, 0, 0.4);
   --shadow-lg: 0 20px 24px -4px rgba(0, 0, 0, 0.5);
